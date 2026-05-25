@@ -1,0 +1,150 @@
+
+<div style="padding: 1rem 0;">
+  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <label style="font-size: 14px; color: var(--color-text-secondary);">Lag (k)</label>
+    <input type="range" min="1" max="6" value="1" id="lagSlider" step="1" style="flex: 1; min-width: 120px;" />
+    <span style="font-size: 15px; font-weight: 500; min-width: 20px;" id="lagVal">1</span>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+    <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+      <p style="font-size: 12px; color: var(--color-text-secondary); margin: 0 0 8px;">Original series vs lagged copy</p>
+      <div style="position: relative; height: 160px;"><canvas id="lagChart" role="img" aria-label="Original series and lagged copy overlaid"></canvas></div>
+    </div>
+    <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+      <p style="font-size: 12px; color: var(--color-text-secondary); margin: 0 0 8px;">Scatter: y(t) vs y(t-k)</p>
+      <div style="position: relative; height: 160px;"><canvas id="scatterChart" role="img" aria-label="Scatter plot of original vs lagged values"></canvas></div>
+    </div>
+  </div>
+
+  <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem; margin-bottom: 16px;">
+    <p style="font-size: 12px; color: var(--color-text-secondary); margin: 0 0 8px;">ACF plot — autocorrelation at every lag</p>
+    <div style="position: relative; height: 140px;"><canvas id="acfChart" role="img" aria-label="ACF bar chart showing autocorrelation at each lag"></canvas></div>
+  </div>
+
+  <div style="background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 0.75rem 1rem; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+    <span style="font-size: 13px; color: var(--color-text-secondary);">Correlation at lag <span id="lagLabel">1</span>:</span>
+    <span style="font-size: 20px; font-weight: 500;" id="corrVal">—</span>
+    <span style="font-size: 13px; color: var(--color-text-secondary);" id="corrDesc"></span>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const N = 30;
+const raw = [];
+raw[0] = 5;
+for (let i = 1; i < N; i++) {
+  raw[i] = +(0.82 * raw[i-1] + (Math.random()-0.5)*2).toFixed(3);
+}
+
+function corr(a, b) {
+  const n = a.length;
+  const ma = a.reduce((s,v)=>s+v,0)/n;
+  const mb = b.reduce((s,v)=>s+v,0)/n;
+  let num=0, da=0, db=0;
+  for(let i=0;i<n;i++){
+    num += (a[i]-ma)*(b[i]-mb);
+    da += (a[i]-ma)**2;
+    db += (b[i]-mb)**2;
+  }
+  return da*db===0 ? 0 : +(num/Math.sqrt(da*db)).toFixed(3);
+}
+
+const maxLag = 6;
+const acfVals = [];
+for(let k=1;k<=maxLag;k++){
+  const orig = raw.slice(k);
+  const lagged = raw.slice(0, N-k);
+  acfVals.push(corr(orig, lagged));
+}
+
+const labels = Array.from({length: N}, (_,i) => i);
+
+const lagChartInst = new Chart(document.getElementById('lagChart'), {
+  type: 'line',
+  data: {
+    labels,
+    datasets: [
+      { label: 'y(t)', data: raw, borderColor: '#378ADD', fill: false, tension: 0.3, borderWidth: 2, pointRadius: 0 },
+      { label: 'y(t-k)', data: Array(1).fill(null).concat(raw.slice(0,N-1)), borderColor: '#D85A30', fill: false, tension: 0.3, borderWidth: 2, borderDash: [4,3], pointRadius: 0 }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: true, labels: { font: { size: 11 }, boxWidth: 12, padding: 8 } } },
+    scales: {
+      x: { ticks: { display: false }, grid: { display: false } },
+      y: { ticks: { font: { size: 11 }, color: '#888' }, grid: { color: 'rgba(128,128,128,0.1)' } }
+    }
+  }
+});
+
+const scatterInst = new Chart(document.getElementById('scatterChart'), {
+  type: 'scatter',
+  data: {
+    datasets: [{
+      data: raw.slice(1).map((v,i) => ({x: raw[i], y: v})),
+      backgroundColor: '#534AB7',
+      pointRadius: 4
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { title: { display: true, text: 'y(t-k)', font: {size:11} }, ticks: { font: {size:10} }, grid: { color: 'rgba(128,128,128,0.1)' } },
+      y: { title: { display: true, text: 'y(t)', font: {size:11} }, ticks: { font: {size:10} }, grid: { color: 'rgba(128,128,128,0.1)' } }
+    }
+  }
+});
+
+const acfInst = new Chart(document.getElementById('acfChart'), {
+  type: 'bar',
+  data: {
+    labels: Array.from({length: maxLag}, (_,i) => `k=${i+1}`),
+    datasets: [{
+      data: acfVals,
+      backgroundColor: acfVals.map((_,i) => i===0 ? '#D85A30' : '#378ADD'),
+      borderRadius: 3
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { font: {size:11}, color: '#888' }, grid: { display: false } },
+      y: { min: -1, max: 1, ticks: { font: {size:11}, color: '#888' }, grid: { color: 'rgba(128,128,128,0.1)' } }
+    }
+  }
+});
+
+function update(k) {
+  const orig = raw.slice(k);
+  const lagged = raw.slice(0, N-k);
+  const laggedPadded = Array(k).fill(null).concat(lagged);
+
+  lagChartInst.data.datasets[1].data = laggedPadded;
+  lagChartInst.update();
+
+  scatterInst.data.datasets[0].data = orig.map((v,i) => ({x: lagged[i], y: v}));
+  scatterInst.update();
+
+  const c = acfVals[k-1];
+  acfInst.data.datasets[0].backgroundColor = acfVals.map((_,i) => i===k-1 ? '#D85A30' : '#378ADD');
+  acfInst.update();
+
+  document.getElementById('lagLabel').textContent = k;
+  document.getElementById('corrVal').textContent = c.toFixed(2);
+  const abs = Math.abs(c);
+  document.getElementById('corrDesc').textContent = abs > 0.7 ? 'Strong — past strongly predicts present' : abs > 0.4 ? 'Moderate — some predictive power' : 'Weak — past barely predicts present';
+}
+
+document.getElementById('lagSlider').addEventListener('input', e => {
+  const k = +e.target.value;
+  document.getElementById('lagVal').textContent = k;
+  update(k);
+});
+
+update(1);
+</script>

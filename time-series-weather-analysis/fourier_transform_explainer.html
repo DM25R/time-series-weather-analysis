@@ -1,0 +1,142 @@
+
+<h2 class="sr-only">Interactive Fourier Transform explainer — build a signal from sine waves and see its frequency spectrum</h2>
+
+<div style="padding: 1rem 0;">
+
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 16px;">
+    <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+      <p style="font-size: 12px; font-weight: 500; color: var(--color-text-secondary); margin: 0 0 8px;">Yearly cycle (slow)</p>
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+        <label style="font-size: 11px; color: var(--color-text-secondary); min-width: 50px;">Strength</label>
+        <input type="range" min="0" max="50" value="40" step="1" id="amp1" style="flex:1;" />
+        <span style="font-size: 12px; font-weight: 500; min-width: 24px;" id="amp1val">40</span>
+      </div>
+      <div style="position: relative; height: 60px;"><canvas id="wave1" role="img" aria-label="Yearly sine wave preview"></canvas></div>
+    </div>
+    <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+      <p style="font-size: 12px; font-weight: 500; color: var(--color-text-secondary); margin: 0 0 8px;">Monthly cycle (medium)</p>
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+        <label style="font-size: 11px; color: var(--color-text-secondary); min-width: 50px;">Strength</label>
+        <input type="range" min="0" max="50" value="20" step="1" id="amp2" style="flex:1;" />
+        <span style="font-size: 12px; font-weight: 500; min-width: 24px;" id="amp2val">20</span>
+      </div>
+      <div style="position: relative; height: 60px;"><canvas id="wave2" role="img" aria-label="Monthly sine wave preview"></canvas></div>
+    </div>
+    <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+      <p style="font-size: 12px; font-weight: 500; color: var(--color-text-secondary); margin: 0 0 8px;">Weekly cycle (fast)</p>
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+        <label style="font-size: 11px; color: var(--color-text-secondary); min-width: 50px;">Strength</label>
+        <input type="range" min="0" max="50" value="10" step="1" id="amp3" style="flex:1;" />
+        <span style="font-size: 12px; font-weight: 500; min-width: 24px;" id="amp3val">10</span>
+      </div>
+      <div style="position: relative; height: 60px;"><canvas id="wave3" role="img" aria-label="Weekly sine wave preview"></canvas></div>
+    </div>
+  </div>
+
+  <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem; margin-bottom: 16px;">
+    <p style="font-size: 12px; font-weight: 500; color: var(--color-text-secondary); margin: 0 0 8px;">Combined signal (what your data looks like)</p>
+    <div style="position: relative; height: 120px;"><canvas id="combined" role="img" aria-label="Combined signal from all three sine waves"></canvas></div>
+  </div>
+
+  <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+    <p style="font-size: 12px; font-weight: 500; color: var(--color-text-secondary); margin: 0 0 4px;">Frequency spectrum — Fourier transform output</p>
+    <p style="font-size: 11px; color: var(--color-text-secondary); margin: 0 0 8px;">Tall bar = strong cycle at that frequency. This is what Fourier reveals.</p>
+    <div style="position: relative; height: 140px;"><canvas id="spectrum" role="img" aria-label="Frequency spectrum showing strength at yearly, monthly and weekly frequencies"></canvas></div>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const N = 200;
+const pts = Array.from({length: N}, (_, i) => i / N);
+
+const COLORS = { yearly: '#378ADD', monthly: '#1D9E75', weekly: '#D85A30', combined: '#534AB7' };
+
+function makeLine(canvasId, freq, color) {
+  return new Chart(document.getElementById(canvasId), {
+    type: 'line',
+    data: {
+      labels: pts,
+      datasets: [{ data: pts.map(t => Math.sin(2 * Math.PI * freq * t)), borderColor: color, fill: false, tension: 0.4, borderWidth: 2, pointRadius: 0 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: { display: false, min: -1.5, max: 1.5 }
+      }
+    }
+  });
+}
+
+const w1 = makeLine('wave1', 1, COLORS.yearly);
+const w2 = makeLine('wave2', 4, COLORS.monthly);
+const w3 = makeLine('wave3', 12, COLORS.weekly);
+
+const combinedChart = new Chart(document.getElementById('combined'), {
+  type: 'line',
+  data: {
+    labels: pts,
+    datasets: [{ data: [], borderColor: COLORS.combined, fill: false, tension: 0.3, borderWidth: 2, pointRadius: 0 }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { display: false },
+      y: { display: false }
+    }
+  }
+});
+
+const spectrumChart = new Chart(document.getElementById('spectrum'), {
+  type: 'bar',
+  data: {
+    labels: ['Yearly cycle', 'Monthly cycle', 'Weekly cycle'],
+    datasets: [{
+      data: [40, 20, 10],
+      backgroundColor: [COLORS.yearly, COLORS.monthly, COLORS.weekly],
+      borderRadius: 4
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { font: { size: 12 }, color: '#888' }, grid: { display: false } },
+      y: { min: 0, max: 60, ticks: { font: { size: 11 }, color: '#888' }, grid: { color: 'rgba(128,128,128,0.1)' }, title: { display: true, text: 'Strength (amplitude)', font: { size: 11 }, color: '#888' } }
+    }
+  }
+});
+
+function getAmps() {
+  return [+document.getElementById('amp1').value, +document.getElementById('amp2').value, +document.getElementById('amp3').value];
+}
+
+function update() {
+  const [a1, a2, a3] = getAmps();
+  document.getElementById('amp1val').textContent = a1;
+  document.getElementById('amp2val').textContent = a2;
+  document.getElementById('amp3val').textContent = a3;
+
+  w1.data.datasets[0].data = pts.map(t => a1 > 0 ? Math.sin(2 * Math.PI * 1 * t) : 0);
+  w2.data.datasets[0].data = pts.map(t => a2 > 0 ? Math.sin(2 * Math.PI * 4 * t) : 0);
+  w3.data.datasets[0].data = pts.map(t => a3 > 0 ? Math.sin(2 * Math.PI * 12 * t) : 0);
+  w1.update(); w2.update(); w3.update();
+
+  combinedChart.data.datasets[0].data = pts.map(t =>
+    a1 * Math.sin(2 * Math.PI * 1 * t) +
+    a2 * Math.sin(2 * Math.PI * 4 * t) +
+    a3 * Math.sin(2 * Math.PI * 12 * t)
+  );
+  combinedChart.update();
+
+  spectrumChart.data.datasets[0].data = [a1, a2, a3];
+  spectrumChart.update();
+}
+
+['amp1', 'amp2', 'amp3'].forEach(id => document.getElementById(id).addEventListener('input', update));
+update();
+</script>

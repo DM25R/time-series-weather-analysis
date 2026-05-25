@@ -1,0 +1,99 @@
+
+<div style="padding: 1rem 0;">
+
+  <div style="display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;">
+    <button class="rbtn" onclick="show('bad')" id="btn-bad" style="padding:6px 16px; border-radius:6px; border:0.5px solid; font-size:13px; cursor:pointer;">Bad model</button>
+    <button class="rbtn" onclick="show('good')" id="btn-good" style="padding:6px 16px; border-radius:6px; border:0.5px solid; font-size:13px; cursor:pointer;">Good model</button>
+  </div>
+
+  <div style="background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 0.75rem 1rem; margin-bottom: 16px;">
+    <p style="font-size: 13px; font-weight: 500; margin: 0;" id="modelVerdict">—</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+    <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+      <p style="font-size: 12px; color: var(--color-text-secondary); margin: 0 0 8px;">Residuals over time</p>
+      <div style="position: relative; height: 140px;"><canvas id="residChart" role="img" aria-label="Residuals over time"></canvas></div>
+    </div>
+    <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+      <p style="font-size: 12px; color: var(--color-text-secondary); margin: 0 0 8px;">ACF of residuals</p>
+      <div style="position: relative; height: 140px;"><canvas id="residAcfChart" role="img" aria-label="ACF of residuals"></canvas></div>
+    </div>
+  </div>
+
+  <div style="background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem;">
+    <p style="font-size: 12px; color: var(--color-text-secondary); margin: 0 0 8px;">What the diagnostics tell you</p>
+    <div id="diagMsg" style="font-size: 13px; color: var(--color-text-primary); line-height: 1.6;"></div>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const N = 40;
+
+function calcCorr(data, k) {
+  const a = data.slice(k), b = data.slice(0, data.length-k), n = a.length;
+  const ma = a.reduce((s,v)=>s+v,0)/n, mb = b.reduce((s,v)=>s+v,0)/n;
+  let num=0, da=0, db=0;
+  for(let i=0;i<n;i++){num+=(a[i]-ma)*(b[i]-mb);da+=(a[i]-ma)**2;db+=(b[i]-mb)**2;}
+  return da*db===0?0:+(num/Math.sqrt(da*db)).toFixed(2);
+}
+
+const badResid = [];
+badResid[0] = 0;
+for(let i=1;i<N;i++) badResid[i] = +(0.75*badResid[i-1] + (Math.random()-0.5)*1.5).toFixed(2);
+
+const goodResid = Array.from({length:N}, () => +((Math.random()-0.5)*3).toFixed(2));
+
+const labels = Array.from({length:N}, (_,i)=>`t${i+1}`);
+const lagLabels = Array.from({length:8}, (_,i)=>`Lag ${i+1}`);
+
+let rChart=null, aChart=null;
+
+function show(type) {
+  const isBad = type==='bad';
+  const resid = isBad ? badResid : goodResid;
+  const acfVals = Array.from({length:8}, (_,i)=>calcCorr(resid,i+1));
+  const mean = +(resid.reduce((a,b)=>a+b,0)/N).toFixed(2);
+  const color = isBad ? '#D85A30' : '#1D9E75';
+
+  document.getElementById('btn-bad').style.cssText = `padding:6px 16px;border-radius:6px;border:0.5px solid;font-size:13px;cursor:pointer;background:${isBad?color:'transparent'};color:${isBad?'#fff':'var(--color-text-secondary)'};border-color:${isBad?color:'var(--color-border-tertiary)'};`;
+  document.getElementById('btn-good').style.cssText = `padding:6px 16px;border-radius:6px;border:0.5px solid;font-size:13px;cursor:pointer;background:${!isBad?color:'transparent'};color:${!isBad?'#fff':'var(--color-text-secondary)'};border-color:${!isBad?color:'var(--color-border-tertiary)'};`;
+
+  document.getElementById('modelVerdict').textContent = isBad
+    ? '⚠ Bad model — residuals have structure. Model missed something.'
+    : '✓ Good model — residuals look like white noise. Nothing left to capture.';
+  document.getElementById('modelVerdict').style.color = isBad ? 'var(--color-text-danger)' : 'var(--color-text-success)';
+
+  document.getElementById('diagMsg').innerHTML = isBad
+    ? `<b>Mean of residuals:</b> ${mean} (should be ~0)<br><b>ACF:</b> tall bars at early lags — residuals are autocorrelated. The model left a pattern behind. You could improve it.<br><b>Conclusion:</b> go back and improve the model.`
+    : `<b>Mean of residuals:</b> ${mean} (close to 0 ✓)<br><b>ACF:</b> all bars near zero — residuals look like white noise. No pattern left behind.<br><b>Conclusion:</b> model has extracted all available information.`;
+
+  if(rChart) rChart.destroy();
+  rChart = new Chart(document.getElementById('residChart'), {
+    type:'line',
+    data:{ labels, datasets:[{ data:resid, borderColor:color, fill:false, tension:0.3, borderWidth:2, pointRadius:2, pointBackgroundColor:color }] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{font:{size:9},color:'#888',maxTicksLimit:8},grid:{display:false}},
+        y:{ticks:{font:{size:10},color:'#888'},grid:{color:'rgba(128,128,128,0.1)'}}
+      }}
+  });
+
+  if(aChart) aChart.destroy();
+  aChart = new Chart(document.getElementById('residAcfChart'), {
+    type:'bar',
+    data:{ labels:lagLabels, datasets:[{ data:acfVals, backgroundColor:color, borderRadius:3 }] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{font:{size:10},color:'#888'},grid:{display:false}},
+        y:{min:-1,max:1,ticks:{font:{size:10},color:'#888',callback:v=>v.toFixed(1)},grid:{color:'rgba(128,128,128,0.1)'}}
+      }}
+  });
+}
+
+show('bad');
+</script>
